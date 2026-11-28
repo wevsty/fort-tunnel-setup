@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish installer
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Ensure Inno Setup
+        shell: pwsh
+        run: .\scripts\ensure-inno-setup.ps1
+
+      - name: Go test
+        run: go test ./...
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $installer = .\scripts\build.ps1
+          $version = (Get-Content build\upstream-version.txt -Raw).Trim()
+          Write-Output "fort-tunnel upstream version: $version"
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
+          "$hash  $(Split-Path $installer -Leaf)" | Set-Content dist\checksums.txt -Encoding ASCII
+          Get-Content dist\checksums.txt
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: fort-tunnel-release
+          path: |
+            dist\fort-tunnel-setup-*.exe
+            dist\checksums.txt
+          if-no-files-found: error
+
+      - name: Publish GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $repo = $env:GITHUB_REPOSITORY
+          $assets = @(Get-ChildItem dist -Filter 'fort-tunnel-setup-*.exe' | ForEach-Object FullName) + @((Resolve-Path dist\checksums.txt).Path)
+          gh release view $tag --repo $repo *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @assets --clobber --repo $repo
+            if ($LASTEXITCODE -ne 0) { throw 'gh release upload failed' }
+          }
+          else {
+            gh release create $tag @assets --repo $repo --title $tag --generate-notes
+            if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
+          }

@@ -1,0 +1,21 @@
+# fort-tunnel 客户端示例：把本机 127.0.0.1:13389 转发到远程 RDP。
+# 复制本文件到可写目录后修改 connect、用户和密钥；双击即可启动。
+# 启动后使用 mstsc 连接 127.0.0.1:13389。
+
+listen:
+  mode: "client"
+  listen: "127.0.0.1:13389"
+  connect: "SERVER_ADDRESS:5589"
+  protocol: "asp"
+  hash_algorithm: "auto"
+  accept_time: 60
+  auth_timeout: "5s"
+  dial_timeout: "10s"
+  idle_timeout: "0s"
+
+  users:
+    - "rdp:REPLACE_WITH_THE_PSK_FROM_THE_SERVER"
+
+log:
+  level: "info"
+  format: "text"

@@ -1,0 +1,30 @@
+# fort-tunnel 服务端示例：公网监听 5589，ASP 认证后转发到本机 RDP 3389。
+# 安装为系统服务时，安装器会在 C:\Program Files\fort-tunnel\services\service.yaml 生成同类配置。
+# 手工运行本文件时请确保 5589 端口未被 fort-tunnel 服务占用。
+
+listen:
+  mode: "server"
+  listen: "0.0.0.0:5589"
+  connect: "127.0.0.1:3389"
+  protocol: "asp"
+  hash_algorithm: "auto"
+  accept_time: 60
+  auth_timeout: "5s"
+  dial_timeout: "10s"
+  idle_timeout: "0s"
+
+  users:
+    - "rdp:REPLACE_WITH_A_HIGH_ENTROPY_PSK_AT_LEAST_32_BYTES"
+
+access:
+  reload_interval: "1h"
+
+limit:
+  dynamic_block:
+    max_failures: 10
+    window: "10m"
+    duration: "30m"
+
+log:
+  level: "info"
+  format: "text"

@@ -1,0 +1,22 @@
+<service>
+  <id>fort-tunnel</id>
+  <name>fort-tunnel services</name>
+  <description>fort-tunnel services for %BASE%\services\service.yaml</description>
+
+  <executable>%BASE%\fort-tunnel.exe</executable>
+  <arguments>--config "%BASE%\services\service.yaml"</arguments>
+  <workingdirectory>%BASE%</workingdirectory>
+
+  <startmode>Automatic</startmode>
+  <delayedAutoStart/>
+
+  <logpath>%BASE%\services\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>3</keepFiles>
+  </log>
+
+  <stoptimeout>15 sec</stoptimeout>
+  <onfailure action="restart" delay="10 sec"/>
+  <resetfailure>1 hour</resetfailure>
+</service>
