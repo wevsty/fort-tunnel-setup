@@ -5,8 +5,18 @@ package launcher
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 )
+
+func TestTunnelArgs(t *testing.T) {
+	cfg := filepath.Join(`C:\Program Files\fort-tunnel\services`, "service.yaml")
+	got := tunnelArgs(cfg)
+	want := []string{"run", "--config", cfg}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("tunnelArgs() = %q, want %q", got, want)
+	}
+}
 
 func TestWriteSecret(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "secret.txt")

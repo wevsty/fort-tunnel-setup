@@ -10,9 +10,9 @@
   - 默认启动 **C:\Program Files\fort-tunnel\services\service.yaml**：`0.0.0.0:5589 -> 127.0.0.1:3389`；
   - 自动启动、失败重启、日志写入程序目录的 `services\logs`。
 - 注册 `.ftyaml` 文件关联：
-  - 双击配置文件即可运行 `fort-tunnel --config <文件>`；
+  - 双击配置文件即可运行 `fort-tunnel run --config <文件>`；
   - 运行模式由上游 `fort-tunnel` 读取配置中的 `listen.mode` 决定。
-- 安装向导可配置监听端口、RDP 后端地址、用户名和 PSK。
+- 安装向导可配置监听端口、本机后端地址、用户名和 PSK。
 - 安装界面默认 **English**，可选简体中文；开始菜单快捷方式随语言切换。
 - 自动生成 64 字符高熵 PSK。
 - 可选添加入站防火墙规则。

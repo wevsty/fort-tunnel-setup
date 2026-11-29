@@ -70,14 +70,14 @@ en.IconExamples=Examples
 en.IconTools=RDP tools
 en.IconUninstall=Uninstall fort-tunnel
 en.ServicePageTitle=Service settings
-en.ServicePageDescription=Configure the ASP RDP proxy
-en.ServicePageSubCaption=fort-tunnel listens on the public port and forwards ASP-authenticated RDP traffic to the local RDP service.%nCopy and keep the username and PSK below; client configurations must use the same values.%nOn upgrade, the existing service.yaml is preserved and this page is skipped.
+en.ServicePageDescription=Configure the ASP port proxy
+en.ServicePageSubCaption=fort-tunnel listens on the public port and forwards ASP-authenticated traffic to the configured service.%nCopy and keep the username and PSK below; client configurations must use the same values.%nOn upgrade, the existing service.yaml is preserved and this page is skipped.
 en.FieldPort=Public listen port:
-en.FieldBackend=Local RDP address (host:port):
+en.FieldBackend=Local backend address (host:port):
 en.FieldUser=Username (must not contain a colon):
 en.FieldPSK=Pre-shared key PSK (at least 32 characters):
 en.ErrPort=The public listen port must be an integer between 1 and 65535.
-en.ErrBackend=The local RDP address must use host:port format, for example 127.0.0.1:3389.
+en.ErrBackend=The local backend address must use host:port format, for example 127.0.0.1:3389.
 en.ErrUser=The username must not be empty and must not contain a colon.
 en.ErrPSK=The PSK must be at least 32 characters and must not contain line breaks.
 en.ErrWriteConfig=Failed to write the service configuration: %1%nCheck disk permissions and free space.
@@ -96,14 +96,14 @@ zhcn.IconExamples=示例配置
 zhcn.IconTools=RDP 工具
 zhcn.IconUninstall=卸载 fort-tunnel
 zhcn.ServicePageTitle=服务端设置
-zhcn.ServicePageDescription=配置 ASP 协议的 RDP 代理
-zhcn.ServicePageSubCaption=fort-tunnel 将监听本机的公网端口，客户端通过 ASP 认证后转发到本机 RDP 服务。%n请复制并妥善保存下面的用户名和 PSK，客户端配置需要完全一致。%n升级安装时会保留已有的 service.yaml，不会显示本页。
+zhcn.ServicePageDescription=配置 ASP 协议的端口代理
+zhcn.ServicePageSubCaption=fort-tunnel 将监听本机的公网端口，客户端通过 ASP 认证后转发到指定服务。%n请复制并妥善保存下面的用户名和 PSK，客户端配置需要完全一致。%n升级安装时会保留已有的 service.yaml，不会显示本页。
 zhcn.FieldPort=公网监听端口：
-zhcn.FieldBackend=本机 RDP 地址（host:port）：
+zhcn.FieldBackend=本机后端地址（host:port）：
 zhcn.FieldUser=用户名（不能包含冒号）：
 zhcn.FieldPSK=预共享密钥 PSK（至少 32 字符）：
 zhcn.ErrPort=公网监听端口必须是 1 到 65535 之间的整数。
-zhcn.ErrBackend=本机 RDP 地址必须采用 host:port 格式，例如 127.0.0.1:3389。
+zhcn.ErrBackend=本机后端地址必须采用 host:port 格式，例如 127.0.0.1:3389。
 zhcn.ErrUser=用户名不能为空，且不能包含冒号。
 zhcn.ErrPSK=PSK 至少需要 32 个字符，且不能包含换行符。
 zhcn.ErrWriteConfig=写入服务配置失败：%1%n请检查磁盘权限和可用空间。
@@ -326,11 +326,16 @@ begin
   AddLine(Lines, '    - ' + YamlQuote(ServicePage.Values[2] + ':' + ServicePage.Values[3]));
   AddLine(Lines, '');
   AddLine(Lines, 'access:');
+  AddLine(Lines, '  whitelist:');
+  AddLine(Lines, '    - "10.0.0.0/8"');
+  AddLine(Lines, '    - "172.16.0.0/12"');
+  AddLine(Lines, '    - "192.168.0.0/16"');
+  AddLine(Lines, '    - "127.0.0.0/8"');
   AddLine(Lines, '  reload_interval: "1h"');
   AddLine(Lines, '');
   AddLine(Lines, 'limit:');
-  AddLine(Lines, '  max_connections: 256');
-  AddLine(Lines, '  max_pending_auth: 64');
+  AddLine(Lines, '  max_connections: 0');
+  AddLine(Lines, '  max_pending_auth: 0');
   AddLine(Lines, '  max_connections_per_ip: 32');
   AddLine(Lines, '  max_new_connections_per_second: 10');
   AddLine(Lines, '  dynamic_block:');

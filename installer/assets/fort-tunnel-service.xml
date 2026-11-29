@@ -4,7 +4,7 @@
   <description>fort-tunnel services for %BASE%\services\service.yaml</description>
 
   <executable>%BASE%\fort-tunnel.exe</executable>
-  <arguments>--config "%BASE%\services\service.yaml"</arguments>
+  <arguments>run --config "%BASE%\services\service.yaml"</arguments>
   <workingdirectory>%BASE%</workingdirectory>
 
   <startmode>Automatic</startmode>

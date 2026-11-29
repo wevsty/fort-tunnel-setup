@@ -17,7 +17,11 @@ listen:
     - "rdp:REPLACE_WITH_A_HIGH_ENTROPY_PSK_AT_LEAST_32_BYTES"
 
 access:
-  reload_interval: "1h"
+  whitelist:
+    - "10.0.0.0/8"
+    - "172.16.0.0/12"
+    - "192.168.0.0/16"
+    - "127.0.0.0/8"
 
 limit:
   dynamic_block:

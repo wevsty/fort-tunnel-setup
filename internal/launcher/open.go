@@ -55,6 +55,12 @@ func Check(path string) error {
 	return err
 }
 
+// tunnelArgs builds the fort-tunnel command line. Upstream 1.0.5 moved config
+// loading under the "run" subcommand.
+func tunnelArgs(cfgPath string) []string {
+	return []string{"run", "--config", cfgPath}
+}
+
 // Open runs fort-tunnel in the current console. This is a console-subsystem
 // executable, so double-clicking a .ftyaml file gives fort-tunnel a real
 // console for its stdout/stderr.
@@ -70,7 +76,7 @@ func Open(path string) error {
 
 	fmt.Fprintf(os.Stdout, "fort-tunnel 配置：%s\n\n", cfgPath)
 
-	cmd := exec.Command(tunnel, "--config", cfgPath)
+	cmd := exec.Command(tunnel, tunnelArgs(cfgPath)...)
 	cmd.Dir = filepath.Dir(cfgPath)
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = os.Stdout
