@@ -1,47 +1,50 @@
 # fort-tunnel-setup
 
-为 [fort-tunnel](https://github.com/wevsty/fort-tunnel) 提供 Windows 安装包，目标是更方便管理员/用户使用 `fort-tunnel` 。
+English | [简体中文](docs/README_zh_cn.md)
 
-## 已完成功能
+Windows installer for [fort-tunnel](https://github.com/wevsty/fort-tunnel), intended to make `fort-tunnel` easier for administrators and users.
 
-- [x] 为 `fort-tunnel` 提供安装向导。
-- [x] 为 `fort-tunnel` 提供注册服务自动启动功能。
-- [x] 为 `fort-tunnel` 提供快捷启动配置文件功能。
+## Features
 
-## 服务管理
+- [x] Installation wizard for `fort-tunnel`.
+- [x] Registers `fort-tunnel` as a Windows service that starts automatically.
+- [x] Quick launch for configuration files.
 
-Windows 系统服务：
-- 项目使用 [WinSW](https://github.com/winsw/winsw) 包装上游 `fort-tunnel.exe`；
-- 默认启动 **C:\Program Files\fort-tunnel\services\service.yaml**
-- 自动启动、失败重启、日志写入程序目录的 `services\logs`。
+## Service management
 
-安装服务后，`services\` 目录下的 `services_manager.bat` 为服务提供交互式菜单。
+Windows service:
 
-## 脚本工具
+- The project wraps the upstream `fort-tunnel.exe` with [WinSW](https://github.com/winsw/winsw).
+- Starts with **C:\Program Files\fort-tunnel\services\service.yaml** by default.
+- Starts automatically, restarts on failure, and writes logs to `services\logs` under the installation directory.
 
-安装后安装目录的 `tools\` 下提供：
+After the service is installed, `services\services_manager.bat` provides an interactive menu for the service.
+
+## Script tools
+
+After installation, the `tools\` directory contains:
 
 ```text
-set_execution_policy.bat            将 PowerShell 执行策略设为 RemoteSigned（需管理员权限）
-RDPTool.ps1                         交互式 RDP 配置工具
-WindowsFirewall-SafetyChanges.ps1   提供 Windows 防火墙修改确认和回滚功能
+set_execution_policy.bat            Sets the PowerShell execution policy to RemoteSigned (requires administrator rights)
+RDPTool.ps1                         Interactive RDP configuration tool
+WindowsFirewall-SafetyChanges.ps1   Confirmation and rollback for Windows Firewall changes
 ```
 
-建议使用 `set_execution_policy.bat` 修改 PowerShell 执行策略，否则系统可能拒绝运行 ps1 脚本。
+Run `set_execution_policy.bat` first; otherwise Windows may refuse to run the ps1 scripts.
 
-## 构建
+## Build
 
-### 依赖
+### Requirements
 
-- Windows 10 / Server 2016 或更高版本（构建机）
+- Windows 10 / Server 2016 or later (build machine)
 - Go 1.27+
 - [Inno Setup 6.7+](https://jrsoftware.org/isinfo.php)
 - PowerShell 5.1+
 - [WinSW](https://github.com/winsw/winsw)
 - [fort-tunnel](https://github.com/wevsty/fort-tunnel)
 
-本项目使用 Github actions 自动构建，请通过 [Release](https://github.com/wevsty/fort-tunnel-setup/releases) 页面获取二进制文件
+This project is built automatically with GitHub Actions. Download binaries from the [Releases](https://github.com/wevsty/fort-tunnel-setup/releases) page.
 
-## 许可证
+## License
 
-本项目使用 MIT 许可证，见 [`LICENSE`](LICENSE)。
+This project is licensed under the MIT License. See [`LICENSE`](LICENSE).
