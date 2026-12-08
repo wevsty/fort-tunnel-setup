@@ -5,7 +5,7 @@
 #   .\scripts\fetch-winsw.ps1 -Version v2.14.0 -Sha256 <hash>
 [CmdletBinding()]
 param(
-    [string]$Version = 'v2.14.0',
+    [string]$Version = 'v2.14.2',
     [string]$Url,
     [string]$Sha256 = '',
     [string]$Destination,
@@ -15,9 +15,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
-# 已知版本的 SHA256。升级 WinSW 时建议在这里补一条。
+# 已知版本的 SHA256
 $KnownSha256 = @{
-    'v2.14.0' = '4ebd9dc3e817f80b2bd8c18f5bfe0d550241c1d08b57bd9694777a6e56a7b24f'
+    'v2.14.2' = '77bc980a0ad882ada588d7682ad4281fcdf4a540e6dd599e35d3a28d1f622448'
 }
 
 if (-not $Destination) {
