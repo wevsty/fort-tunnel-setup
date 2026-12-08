@@ -18,7 +18,7 @@ var version = "dev"
 func main() {
 	args := os.Args[1:]
 	if len(args) == 0 {
-		launcher.ShowError(errors.New("用法：双击 .ftyaml 配置文件，或运行 ftyaml-launcher.exe <配置文件>"))
+		launcher.ShowError(errors.New("usage: double-click a .ftyaml configuration file, or run ftyaml-launcher.exe <config>"))
 		os.Exit(2)
 	}
 
@@ -46,7 +46,7 @@ func main() {
 	}
 
 	if len(args) != 1 {
-		launcher.ShowError(errors.New("一次只能打开一个 .ftyaml 配置文件"))
+		launcher.ShowError(errors.New("only one .ftyaml configuration file can be opened at a time"))
 		os.Exit(2)
 	}
 	if err := launcher.Open(args[0]); err != nil {

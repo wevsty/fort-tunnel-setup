@@ -21,11 +21,11 @@ const tunnelBinaryName = "fort-tunnel.exe"
 func TunnelBinary() (string, error) {
 	self, err := os.Executable()
 	if err != nil {
-		return "", fmt.Errorf("无法定位启动器：%w", err)
+		return "", fmt.Errorf("cannot locate the launcher: %w", err)
 	}
 	binary := filepath.Join(filepath.Dir(self), tunnelBinaryName)
 	if _, err := os.Stat(binary); err != nil {
-		return "", fmt.Errorf("找不到 %s（应与 ftyaml-launcher.exe 位于同一目录）", binary)
+		return "", fmt.Errorf("cannot find %s (it must be in the same directory as ftyaml-launcher.exe)", binary)
 	}
 	return binary, nil
 }
@@ -33,14 +33,14 @@ func TunnelBinary() (string, error) {
 func validateConfigPath(path string) (string, error) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
-		return "", fmt.Errorf("无法解析配置路径：%w", err)
+		return "", fmt.Errorf("cannot resolve the configuration path: %w", err)
 	}
 	info, err := os.Stat(abs)
 	if err != nil {
-		return "", fmt.Errorf("无法读取配置文件：%w", err)
+		return "", fmt.Errorf("cannot read the configuration file: %w", err)
 	}
 	if info.IsDir() {
-		return "", fmt.Errorf("配置路径是目录而不是文件：%s", abs)
+		return "", fmt.Errorf("the configuration path is a directory, not a file: %s", abs)
 	}
 	return abs, nil
 }
@@ -74,7 +74,7 @@ func Open(path string) error {
 		return err
 	}
 
-	fmt.Fprintf(os.Stdout, "fort-tunnel 配置：%s\n\n", cfgPath)
+	fmt.Fprintf(os.Stdout, "fort-tunnel configuration: %s\n\n", cfgPath)
 
 	cmd := exec.Command(tunnel, tunnelArgs(cfgPath)...)
 	cmd.Dir = filepath.Dir(cfgPath)
@@ -99,7 +99,7 @@ func Open(path string) error {
 			return nil
 		default:
 		}
-		fmt.Fprintf(os.Stderr, "\nfort-tunnel 异常退出：%v\n", err)
+		fmt.Fprintf(os.Stderr, "\nfort-tunnel exited unexpectedly: %v\n", err)
 		pauseIfConsole()
 	}
 	return nil
@@ -110,7 +110,7 @@ func pauseIfConsole() {
 	if err := windows.GetConsoleMode(windows.Handle(os.Stdin.Fd()), &mode); err != nil {
 		return
 	}
-	fmt.Fprint(os.Stderr, "\n按 Enter 键关闭窗口...")
+	fmt.Fprint(os.Stderr, "\nPress Enter to close this window...")
 	_, _ = bufio.NewReader(os.Stdin).ReadString('\n')
 }
 
@@ -118,10 +118,10 @@ func pauseIfConsole() {
 func WriteSecret(path string) error {
 	var data [32]byte
 	if _, err := rand.Read(data[:]); err != nil {
-		return fmt.Errorf("生成随机密钥失败：%w", err)
+		return fmt.Errorf("failed to generate a random secret: %w", err)
 	}
 	if err := os.WriteFile(path, []byte(hex.EncodeToString(data[:])+"\n"), 0o600); err != nil {
-		return fmt.Errorf("写入密钥失败：%w", err)
+		return fmt.Errorf("failed to write the secret: %w", err)
 	}
 	return nil
 }
