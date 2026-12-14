@@ -5,7 +5,7 @@
 #   .\scripts\fetch-winsw.ps1 -Version v2.14.0 -Sha256 <hash>
 [CmdletBinding()]
 param(
-    [string]$Version = 'v2.14.2',
+    [string]$Version = 'v2.15.0',
     [string]$Url,
     [string]$Sha256 = '',
     [string]$Destination,
@@ -17,7 +17,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 # 已知版本的 SHA256
 $KnownSha256 = @{
-    'v2.14.2' = '77bc980a0ad882ada588d7682ad4281fcdf4a540e6dd599e35d3a28d1f622448'
+    'v2.5.0' = '224bc2a25e9a7897cd465fa77e1e042d8fe317e48ab45c6f8ae1f15452f8f99a'
 }
 
 if (-not $Destination) {
