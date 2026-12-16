@@ -109,7 +109,7 @@ Source: "{#SourceDir}\LICENSE.fort-tunnel.txt"; DestDir: "{app}"; Flags: ignorev
 Source: "assets\fort-tunnel.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{cm:IconConfig}"; Filename: "{sys}\explorer.exe"; Parameters: """{app}\services"""; Check: WizardIsTaskSelected('service')
+Name: "{group}\{cm:IconConfig}"; Filename: "{app}\services"
 Name: "{group}\{cm:IconExamples}"; Filename: "{app}\examples"
 Name: "{group}\{cm:IconTools}"; Filename: "{app}\tools"
 Name: "{group}\{cm:IconUninstall}"; Filename: "{uninstallexe}"
