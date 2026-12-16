@@ -1,5 +1,5 @@
 $BindPort = 5589
-$ConnectPort = 5589
+$ConnectPort = 3389
 
 $ErrorActionPreference = 'Stop'
 
@@ -34,7 +34,8 @@ listen:
   protocol: "asp"
   hash_algorithm: "auto"
   accept_time: 60
-  auth_timeout: "5s"
+  handshake_total_timeout: "5s"
+  handshake_step_timeout: "3s"
   dial_timeout: "10s"
   idle_timeout: "0s"
   users:
@@ -50,13 +51,18 @@ access:
 
 limit:
   max_connections: 0
-  max_pending_auth: 0
+  max_pending_auth: 256
   max_connections_per_ip: 32
   max_new_connections_per_second: 10
   dynamic_block:
     max_failures: 10
     window: "10m"
     duration: "30m"
+  ipv4_prefix_len: 32
+  ipv6_prefix_len: 64
+  max_tracked_ips: 65536
+  state_ttl: "1h"
+  cleanup_interval: "1m"
 
 log:
   level: "info"
