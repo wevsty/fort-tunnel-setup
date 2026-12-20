@@ -45,25 +45,35 @@ try {
 
     Write-Host "==> fort-tunnel version: $version"
 
-    if (-not $SkipTests) {
-        Write-Host '==> Running Go tests'
-        & go test ./... | Out-Host
-        if ($LASTEXITCODE -ne 0) { throw 'go test failed' }
+    if (-not (Get-Command 'dotnet' -ErrorAction SilentlyContinue)) {
+        throw '找不到 dotnet 命令，请先安装 .NET 10 SDK。'
     }
 
-    Write-Host '==> Building ftyaml-launcher.exe'
-    $env:GOOS = 'windows'
-    $env:GOARCH = 'amd64'
-    $env:CGO_ENABLED = '0'
-    & go build -trimpath -buildvcs=false `
-        -ldflags "-s -w -X main.version=$version" `
-        -o (Join-Path $build 'ftyaml-launcher.exe') `
-        .\cmd\ftyaml-launcher
-    if ($LASTEXITCODE -ne 0) { throw 'go build failed' }
+    if (-not $SkipTests) {
+        Write-Host '==> Running .NET tests'
+        & dotnet test (Join-Path $root 'FortTunnel.sln') -c Release | Out-Host
+        if ($LASTEXITCODE -ne 0) { throw 'dotnet test failed' }
+    }
 
-    Write-Host '==> Downloading WinSW'
-    & (Join-Path $PSScriptRoot 'fetch-winsw.ps1') `
-        -Destination (Join-Path $build 'fort-tunnel-service.exe')
+    Write-Host '==> Publishing ftyaml-launcher.exe'
+    & dotnet publish (Join-Path $root 'src\FortTunnel.Launcher\FortTunnel.Launcher.csproj') `
+        -c Release -r win-x64 --self-contained false `
+        -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
+        "-p:Version=$version" `
+        -o $build | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'launcher publish failed' }
+
+    Write-Host '==> Publishing fort-tunnel-guard.exe'
+    & dotnet publish (Join-Path $root 'src\FortTunnel.Guard\FortTunnel.Guard.csproj') `
+        -c Release -r win-x64 --self-contained false `
+        -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
+        "-p:Version=$version" `
+        -o $build | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'guard publish failed' }
+
+    Write-Host '==> Downloading .NET Desktop Runtime'
+    & (Join-Path $PSScriptRoot 'fetch-dotnet-runtime.ps1') `
+        -Destination $build | Out-Null
 
     if ($NoInstaller) {
         Write-Host "Staging complete: $build"

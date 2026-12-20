@@ -14,9 +14,9 @@
 
 Windows 系统服务：
 
-- 项目使用 [WinSW](https://github.com/winsw/winsw) 包装上游 `fort-tunnel.exe`；
+- 服务由 `fort-tunnel-guard.exe` 直接通过 Windows 服务控制管理器和 WFP 托管；
 - 默认启动 **C:\Program Files\fort-tunnel\services\service.yaml**
-- 自动启动、失败重启、日志写入程序目录的 `services\logs`。
+- 自动启动、core 失败重启、日志写入程序目录的 `services\logs`，并按 `services\guard.yaml` 中的规则执行动态 WFP 封禁。
 
 安装服务后，`services\` 目录下的 `services_manager.bat` 为服务提供交互式菜单。
 
@@ -37,10 +37,9 @@ WindowsFirewall-SafetyChanges.ps1   提供 Windows 防火墙修改确认和回�
 ### 依赖
 
 - Windows 10 / Server 2016 或更高版本（构建机）
-- Go 1.27+
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - [Inno Setup 6.7+](https://jrsoftware.org/isinfo.php)
 - PowerShell 5.1+
-- [WinSW](https://github.com/winsw/winsw)
 - [fort-tunnel](https://github.com/wevsty/fort-tunnel)
 
 本项目使用 Github actions 自动构建，请通过 [Release](https://github.com/wevsty/fort-tunnel-setup/releases) 页面获取二进制文件

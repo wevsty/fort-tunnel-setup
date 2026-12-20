@@ -1,7 +1,8 @@
 ﻿; fort-tunnel Windows installer (Inno Setup 6.3+)
 ; Build with: scripts\build.ps1
-; The build script downloads the latest stable fort-tunnel release, builds
-; ftyaml-launcher.exe, prepares ..\build, and passes /DAppVersion=... /DSourceDir=...
+; The build script downloads the latest stable fort-tunnel release, publishes
+; ftyaml-launcher.exe and fort-tunnel-guard.exe, stages the .NET Desktop Runtime,
+; prepares ..\build, and passes /DAppVersion=... /DSourceDir=...
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -68,8 +69,9 @@ en.IconExamples=Examples
 en.IconTools=RDP tools
 en.IconUninstall=Uninstall fort-tunnel
 en.ErrWriteConfig=Failed to write the service configuration: %1%nCheck disk permissions and free space.
-en.ErrServiceInstall=Failed to register the fort-tunnel service (WinSW returned %1).%nCheck the log files under services\logs.
-en.ErrServiceStart=The fort-tunnel service was registered but failed to start (WinSW returned %1).%nCheck the log files under services\logs, or open services.msc.
+en.ErrRuntimeInstall=Failed to install the .NET 10 Desktop Runtime (installer returned %1).%nInstall the .NET 10 Desktop Runtime x64 manually and try again.
+en.ErrServiceInstall=Failed to register the fort-tunnel service (service tool returned %1).%nCheck the log files under services\logs.
+en.ErrServiceStart=The fort-tunnel service was registered but failed to start (service tool returned %1).%nCheck the log files under services\logs, or open services.msc.
 en.FileTypeDescription=fort-tunnel configuration file
 zhcn.OptionsGroup=安装选项：
 zhcn.TaskService=注册 Windows 系统服务
@@ -79,8 +81,9 @@ zhcn.IconExamples=示例配置
 zhcn.IconTools=RDP 工具
 zhcn.IconUninstall=卸载 fort-tunnel
 zhcn.ErrWriteConfig=写入服务配置失败：%1%n请检查磁盘权限和可用空间。
-zhcn.ErrServiceInstall=注册 fort-tunnel 服务失败（WinSW 返回 %1）。%n请检查安装目录 services\logs 下的日志。
-zhcn.ErrServiceStart=fort-tunnel 服务已注册，但启动失败（WinSW 返回 %1）。%n请检查安装目录 services\logs 下的日志，或运行 services.msc。
+zhcn.ErrRuntimeInstall=安装 .NET 10 Desktop Runtime 失败（安装程序返回 %1）。%n请手动安装 .NET 10 Desktop Runtime x64 后重试。
+zhcn.ErrServiceInstall=注册 fort-tunnel 服务失败（服务工具返回 %1）。%n请检查安装目录 services\logs 下的日志。
+zhcn.ErrServiceStart=fort-tunnel 服务已注册，但启动失败（服务工具返回 %1）。%n请检查安装目录 services\logs 下的日志，或运行 services.msc。
 zhcn.FileTypeDescription=fort-tunnel 配置文件
 
 [Tasks]
@@ -92,16 +95,18 @@ Type: files; Name: "{app}\services\start_services.bat"
 Type: files; Name: "{app}\services\stop_services.bat"
 Type: files; Name: "{app}\services\restart_services.bat"
 Type: files; Name: "{app}\services\status_services.bat"
+Type: files; Name: "{app}\fort-tunnel-service.exe"
+Type: files; Name: "{app}\fort-tunnel-service.xml"
 
 [Files]
 Source: "{#SourceDir}\fort-tunnel.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\ftyaml-launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceDir}\ftyaml-launcher.exe"; DestDir: "{tmp}"; Flags: dontcopy
-Source: "{#SourceDir}\fort-tunnel-service.exe"; DestDir: "{app}"; DestName: "fort-tunnel-service.exe"; Flags: ignoreversion
-Source: "assets\fort-tunnel-service.xml"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\fort-tunnel-guard.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\windowsdesktop-runtime-win-x64.exe"; DestDir: "{tmp}"; Flags: dontcopy
 Source: "examples\*"; DestDir: "{app}\examples"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "services\*.bat"; DestDir: "{app}\services"; Flags: ignoreversion; Tasks: service
 Source: "services\*.ps1"; DestDir: "{app}\services"; Flags: ignoreversion; Tasks: service
+Source: "services\guard.yaml"; DestDir: "{app}\services"; Flags: ignoreversion onlyifdoesntexist; Tasks: service
 Source: "tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.ftsetup.txt"; Flags: ignoreversion
@@ -126,6 +131,8 @@ Type: filesandordirs; Name: "{app}\services"
 [Code]
 const
   FirewallRuleName = 'fort-tunnel services';
+  GuardExecutableName = 'fort-tunnel-guard.exe';
+  RuntimeInstallerName = 'windowsdesktop-runtime-win-x64.exe';
 
 function Msg(const Name: String): String;
 begin
@@ -133,48 +140,49 @@ begin
   StringChangeEx(Result, '%n', #13#10, True);
 end;
 
-function RunServiceCommand(const Params: String): Integer;
+function IsDotNet10DesktopInstalled: Boolean;
 var
-  ResultCode: Integer;
+  BaseDir: String;
+  FindRec: TFindRec;
 begin
-  Result := -1;
-  if not FileExists(ExpandConstant('{app}\fort-tunnel-service.exe')) then
-    Exit;
-  Exec(ExpandConstant('{app}\fort-tunnel-service.exe'), Params,
-    ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Result := ResultCode;
+  BaseDir := GetEnv('ProgramW6432');
+  if BaseDir = '' then
+    BaseDir := ExpandConstant('{commonpf}');
+  Result := FindFirst(
+    AddBackslash(BaseDir) + 'dotnet\shared\Microsoft.WindowsDesktop.App\10.0.*',
+    FindRec);
+  if Result then
+    FindClose(FindRec);
 end;
 
-function InstallService: Boolean;
+function EnsureDotNetRuntime(var NeedsRestart: Boolean): String;
 var
+  InstallerPath: String;
   Code: Integer;
 begin
-  Result := False;
+  Result := '';
+  if IsDotNet10DesktopInstalled then
+    Exit;
 
-  Code := RunServiceCommand('install');
-  if Code <> 0 then
+  ExtractTemporaryFile(RuntimeInstallerName);
+  InstallerPath := ExpandConstant('{tmp}\' + RuntimeInstallerName);
+  if not Exec(InstallerPath, '/install /quiet /norestart', '', SW_HIDE,
+    ewWaitUntilTerminated, Code) then
   begin
-    if not WizardSilent then
-      MsgBox(FmtMessage(Msg('ErrServiceInstall'), [IntToStr(Code)]), mbError, MB_OK);
+    Result := FmtMessage(Msg('ErrRuntimeInstall'), ['?']);
     Exit;
   end;
-
-  Code := RunServiceCommand('start');
-  if Code <> 0 then
-  begin
-    if not WizardSilent then
-      MsgBox(FmtMessage(Msg('ErrServiceStart'), [IntToStr(Code)]), mbError, MB_OK);
-    Exit;
-  end;
-
-  Result := True;
+  if Code = 3010 then
+    NeedsRestart := True;
+  if (Code <> 0) and (Code <> 3010) then
+    Result := FmtMessage(Msg('ErrRuntimeInstall'), [IntToStr(Code)]);
 end;
 
-function CreateDefaultConfig: Boolean;
+function RunInitConfig(var ExitCode: Integer): Boolean;
 var
   PowerShell, Script, Params: String;
-  Code: Integer;
 begin
+  ExitCode := -1;
   Script := ExpandConstant('{app}\services\init_config.ps1');
 
   PowerShell := ExpandConstant('{win}\System32\WindowsPowerShell\v1.0\powershell.exe');
@@ -183,7 +191,7 @@ begin
 
   Params := '-NoProfile -ExecutionPolicy Bypass -File "' + Script + '"';
 
-  Result := Exec(PowerShell, Params, '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
+  Result := Exec(PowerShell, Params, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) and (ExitCode = 0);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -193,8 +201,11 @@ begin
   Result := '';
   NeedsRestart := False;
 
-  { Stop/uninstall the existing service before [Files] tries to replace a
-    running fort-tunnel.exe or fort-tunnel-service.exe. }
+  Result := EnsureDotNetRuntime(NeedsRestart);
+  if Result <> '' then
+    Exit;
+
+  { Stop/uninstall existing services before [Files] replaces running binaries. }
   if FileExists(ExpandConstant('{app}\fort-tunnel-service.exe')) then
   begin
     Exec(ExpandConstant('{app}\fort-tunnel-service.exe'), 'stop',
@@ -202,9 +213,18 @@ begin
     Exec(ExpandConstant('{app}\fort-tunnel-service.exe'), 'uninstall',
       ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
   end;
+  if FileExists(ExpandConstant('{app}\' + GuardExecutableName)) then
+  begin
+    Exec(ExpandConstant('{app}\' + GuardExecutableName), 'stop',
+      ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
+    Exec(ExpandConstant('{app}\' + GuardExecutableName), 'uninstall',
+      ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Code: Integer;
 begin
   if CurStep <> ssPostInstall then
     Exit;
@@ -212,14 +232,18 @@ begin
   if not WizardIsTaskSelected('service') then
     Exit;
 
-  if not CreateDefaultConfig then
-  begin
-    if not WizardSilent then
-      MsgBox(FmtMessage(Msg('ErrWriteConfig'), [ExpandConstant('{app}\services\service.yaml')]), mbError, MB_OK);
+  if RunInitConfig(Code) then
     Exit;
-  end;
 
-  InstallService;
+  if not WizardSilent then
+  begin
+    if Code = 13 then
+      MsgBox(FmtMessage(Msg('ErrServiceStart'), [IntToStr(Code)]), mbError, MB_OK)
+    else if (Code = 11) or (Code = 12) then
+      MsgBox(FmtMessage(Msg('ErrServiceInstall'), [IntToStr(Code)]), mbError, MB_OK)
+    else
+      MsgBox(FmtMessage(Msg('ErrWriteConfig'), [ExpandConstant('{app}\services\service.yaml')]), mbError, MB_OK);
+  end;
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
@@ -229,7 +253,14 @@ begin
   if CurUninstallStep <> usUninstall then
     Exit;
 
-  if FileExists(ExpandConstant('{app}\fort-tunnel-service.exe')) then
+  if FileExists(ExpandConstant('{app}\' + GuardExecutableName)) then
+  begin
+    Exec(ExpandConstant('{app}\' + GuardExecutableName), 'stop',
+      ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
+    Exec(ExpandConstant('{app}\' + GuardExecutableName), 'uninstall',
+      ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);
+  end
+  else if FileExists(ExpandConstant('{app}\fort-tunnel-service.exe')) then
   begin
     Exec(ExpandConstant('{app}\fort-tunnel-service.exe'), 'stop',
       ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, Code);

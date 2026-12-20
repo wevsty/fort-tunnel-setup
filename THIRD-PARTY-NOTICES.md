@@ -8,37 +8,41 @@
 - 许可：MIT
 - 安装包内许可文件：`LICENSE.fort-tunnel.txt`
 
-## WinSW (Windows Service Wrapper)
+## .NET 10 Desktop Runtime (Windows x64)
 
-- 项目：https://github.com/winsw/winsw
-- 版本：2.14.0
+- 项目：https://github.com/dotnet/runtime
 - 许可：MIT
-- 安装包内文件名：`fort-tunnel-service.exe`
+- 安装包内文件：`windowsdesktop-runtime-10.0.16-win-x64.exe`
+- 说明：安装器在缺少 .NET 10 Desktop Runtime 时静默安装官方离线安装包。
 
-```text
-MIT License
+## Vanara.PInvoke.FwpUClnt / Vanara.Core / Vanara.PInvoke.Rpc / Vanara.PInvoke.Ws2_32
 
-Copyright (c) 2008-2026 Kohsuke Kawaguchi, Sun Microsystems, Inc.,
-CloudBees, Inc., Oleg Nenashev and other contributors
+- 项目：https://github.com/dahall/Vanara
+- 版本：5.0.8
+- 许可：MIT
+- 用途：Windows Filtering Platform 与 Win32 P/Invoke 声明。
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+## YamlDotNet
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+- 项目：https://github.com/aaubry/YamlDotNet
+- 版本：18.1.1
+- 许可：MIT
+- 用途：解析 `services/guard.yaml` 配置文件。
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
+## Serilog / Serilog.Sinks.File
+
+- 项目：https://github.com/serilog/serilog
+- 项目：https://github.com/serilog/serilog-sinks-file
+- 版本：Serilog 4.4.2 / Serilog.Sinks.File 8.0.0
+- 许可：Apache-2.0
+- 用途：guard 服务日志记录与文件轮转。
+
+## Microsoft.Extensions.Hosting / WindowsServices / ServiceProcess.ServiceController
+
+- 项目：https://github.com/dotnet/runtime
+- 版本：10.0.16
+- 许可：MIT
+- 用途：Windows 服务宿主、托管生命周期与服务控制。
 
 ## Inno Setup 中文翻译
 

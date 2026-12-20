@@ -1,9 +1,6 @@
 name: CI
 
 on:
-  push:
-    tags:
-      - "v*"
   pull_request:
   workflow_dispatch:
 
@@ -15,36 +12,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build Windows installer
+  test:
+    name: .NET test
     runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Go
-        uses: actions/setup-go@v7
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
         with:
-          go-version-file: go.mod
-          cache: true
+          global-json-file: global.json
 
-      - name: Ensure Inno Setup
-        shell: pwsh
-        run: .\scripts\ensure-inno-setup.ps1
-
-      - name: Go vet
-        run: go vet ./...
-
-      - name: Go test
-        run: go test ./...
-
-      - name: Build installer
-        shell: pwsh
-        run: .\scripts\build.ps1
-
-      - name: Upload installer
-        uses: actions/upload-artifact@v7
-        with:
-          name: fort-tunnel-installer
-          path: dist\fort-tunnel-setup-*.exe
-          if-no-files-found: error
+      - name: .NET test
+        run: dotnet test FortTunnel.sln -c Release

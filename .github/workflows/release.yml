@@ -20,23 +20,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Set up Go
-        uses: actions/setup-go@v7
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
         with:
-          go-version-file: go.mod
-          cache: true
+          global-json-file: global.json
 
       - name: Ensure Inno Setup
         shell: pwsh
         run: .\scripts\ensure-inno-setup.ps1
 
-      - name: Go test
-        run: go test ./...
+      - name: .NET test
+        run: dotnet test FortTunnel.sln -c Release
 
       - name: Build installer
         shell: pwsh
         run: |
-          $installer = .\scripts\build.ps1
+          $installer = .\scripts\build.ps1 -SkipTests
           $version = (Get-Content build\upstream-version.txt -Raw).Trim()
           Write-Output "fort-tunnel upstream version: $version"
           $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()

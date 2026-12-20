@@ -1,4 +1,11 @@
 build/
 dist/
 *.exe
-latest.json
+
+# .NET
+bin/
+obj/
+.vs/
+
+# Local design notes
+docs/design.md

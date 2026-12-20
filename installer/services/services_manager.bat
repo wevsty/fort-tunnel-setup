@@ -3,10 +3,10 @@ setlocal EnableExtensions
 title fort-tunnel service manager
 
 rem Interactive manager for the fort-tunnel Windows service.
-rem Installed to <app>\services\services_manager.bat; the WinSW wrapper lives one level up.
+rem Installed to <app>\services\services_manager.bat; the guard executable lives one level up.
 
 set "BASE=%~dp0.."
-set "EXE=%BASE%\fort-tunnel-service.exe"
+set "EXE=%BASE%\fort-tunnel-guard.exe"
 set "CONFIG=%~dp0service.yaml"
 set "LOGS=%~dp0logs"
 
@@ -99,8 +99,6 @@ call :report
 exit /b 0
 
 :do_restart
-choice /c yn /n /m "Restart the fort-tunnel service? Active connections will be disconnected. [y/N]: "
-if errorlevel 2 exit /b 0
 echo.
 cd /d "%BASE%"
 echo Restarting the service...

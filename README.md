@@ -14,9 +14,9 @@ Windows installer for [fort-tunnel](https://github.com/wevsty/fort-tunnel), inte
 
 Windows service:
 
-- The project wraps the upstream `fort-tunnel.exe` with [WinSW](https://github.com/winsw/winsw).
+- The service is hosted by `fort-tunnel-guard.exe` using the Windows Service Control Manager and WFP.
 - Starts with **C:\Program Files\fort-tunnel\services\service.yaml** by default.
-- Starts automatically, restarts on failure, and writes logs to `services\logs` under the installation directory.
+- Starts automatically, restarts core on failure, writes logs to `services\logs` under the installation directory, and applies dynamic WFP blocks using the rules in `services\guard.yaml`.
 
 After the service is installed, `services\services_manager.bat` provides an interactive menu for the service.
 
@@ -37,10 +37,9 @@ Run `set_execution_policy.bat` first; otherwise Windows may refuse to run the ps
 ### Requirements
 
 - Windows 10 / Server 2016 or later (build machine)
-- Go 1.27+
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
 - [Inno Setup 6.7+](https://jrsoftware.org/isinfo.php)
 - PowerShell 5.1+
-- [WinSW](https://github.com/winsw/winsw)
 - [fort-tunnel](https://github.com/wevsty/fort-tunnel)
 
 This project is built automatically with GitHub Actions. Download binaries from the [Releases](https://github.com/wevsty/fort-tunnel-setup/releases) page.
