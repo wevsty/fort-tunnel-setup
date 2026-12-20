@@ -9,7 +9,6 @@
     <ApplicationIcon>..\..\installer\assets\fort-tunnel.ico</ApplicationIcon>
     <AssemblyTitle>fort-tunnel launcher</AssemblyTitle>
     <Product>fort-tunnel-setup</Product>
-    <Version>1.0.0</Version>
   </PropertyGroup>
 
   <ItemGroup>

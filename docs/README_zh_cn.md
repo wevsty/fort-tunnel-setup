@@ -44,6 +44,10 @@ WindowsFirewall-SafetyChanges.ps1   提供 Windows 防火墙修改确认和回�
 
 本项目使用 Github actions 自动构建，请通过 [Release](https://github.com/wevsty/fort-tunnel-setup/releases) 页面获取二进制文件
 
+### 版本与发布
+
+项目默认版本号保存在根目录的 `VERSION` 文件中（默认 `1.0.0`），用于本地构建。发布时只需推送标签（例如 `v1.1.1`），Release workflow 会从推送标签中提取版本号、覆盖工作区的 `VERSION` 文件，然后按该版本号构建并发布安装包。
+
 ## 许可证
 
 本项目使用 MIT 许可证，见 [`LICENSE`](../LICENSE)。

@@ -5,7 +5,7 @@
 ; prepares ..\build, and passes /DAppVersion=... /DSourceDir=...
 
 #ifndef AppVersion
-  #define AppVersion "0.0.0"
+  #error AppVersion must be provided by scripts\build.ps1
 #endif
 #ifndef SourceDir
   #define SourceDir "..\build"

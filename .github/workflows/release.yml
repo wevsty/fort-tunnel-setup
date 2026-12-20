@@ -20,6 +20,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Set release version from tag
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          if ($tag -notmatch '^v(?<version>.+)$') {
+            throw "Release tag '$tag' must start with 'v'"
+          }
+          $version = $Matches.version.Trim()
+          if (-not $version) {
+            throw "Release tag '$tag' does not contain a version"
+          }
+          Set-Content -Path VERSION -Value $version -Encoding ASCII
+          Write-Output "Release version from tag: $version"
+
       - name: Set up .NET
         uses: actions/setup-dotnet@v6
         with:
@@ -36,8 +50,10 @@ jobs:
         shell: pwsh
         run: |
           $installer = .\scripts\build.ps1 -SkipTests
-          $version = (Get-Content build\upstream-version.txt -Raw).Trim()
-          Write-Output "fort-tunnel upstream version: $version"
+          $setupVersion = (Get-Content VERSION -Raw).Trim()
+          $upstreamVersion = (Get-Content build\upstream-version.txt -Raw).Trim()
+          Write-Output "fort-tunnel setup version: $setupVersion"
+          Write-Output "fort-tunnel upstream version: $upstreamVersion"
           $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
           "$hash  $(Split-Path $installer -Leaf)" | Set-Content dist\checksums.txt -Encoding ASCII
           Get-Content dist\checksums.txt

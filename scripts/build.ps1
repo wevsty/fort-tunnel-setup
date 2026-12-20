@@ -18,23 +18,30 @@ if (-not $Destination) {
 $build = [System.IO.Path]::GetFullPath($Destination)
 New-Item -ItemType Directory -Force $build | Out-Null
 
+$versionFile = Join-Path $root 'VERSION'
+if (-not (Test-Path -LiteralPath $versionFile)) {
+    throw "找不到版本文件：$versionFile"
+}
+$AppVersion = (Get-Content -LiteralPath $versionFile -Raw).Trim()
+if (-not $AppVersion) { throw 'VERSION 文件为空，无法确定安装包版本号' }
+
 Push-Location $root
 try {
     if (-not $SkipDownload) {
         Write-Host '==> Downloading latest fort-tunnel release'
-        $version = & (Join-Path $PSScriptRoot 'fetch-fort-tunnel.ps1') `
+        $upstreamVersion = & (Join-Path $PSScriptRoot 'fetch-fort-tunnel.ps1') `
             -Version $FortTunnelVersion `
             -Destination $build
-        $version = ($version | Select-Object -Last 1).ToString().Trim()
+        $upstreamVersion = ($upstreamVersion | Select-Object -Last 1).ToString().Trim()
     }
     else {
         $versionFile = Join-Path $build 'upstream-version.txt'
         if (-not (Test-Path $versionFile)) {
             throw "找不到 $versionFile；请先运行 scripts\fetch-fort-tunnel.ps1"
         }
-        $version = (Get-Content $versionFile -Raw).Trim()
+        $upstreamVersion = (Get-Content $versionFile -Raw).Trim()
     }
-    if (-not $version) { throw '无法确定 fort-tunnel 版本' }
+    if (-not $upstreamVersion) { throw '无法确定 fort-tunnel 上游版本' }
 
     if (-not (Test-Path (Join-Path $build 'fort-tunnel.exe'))) {
         throw 'build\fort-tunnel.exe 不存在'
@@ -43,7 +50,8 @@ try {
         throw 'build\LICENSE.fort-tunnel.txt 不存在'
     }
 
-    Write-Host "==> fort-tunnel version: $version"
+    Write-Host "==> fort-tunnel upstream version: $upstreamVersion"
+    Write-Host "==> setup version: $AppVersion"
 
     if (-not (Get-Command 'dotnet' -ErrorAction SilentlyContinue)) {
         throw '找不到 dotnet 命令，请先安装 .NET 10 SDK。'
@@ -59,7 +67,7 @@ try {
     & dotnet publish (Join-Path $root 'src\FortTunnel.Launcher\FortTunnel.Launcher.csproj') `
         -c Release -r win-x64 --self-contained false `
         -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
-        "-p:Version=$version" `
+        "-p:Version=$AppVersion" `
         -o $build | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'launcher publish failed' }
 
@@ -67,7 +75,7 @@ try {
     & dotnet publish (Join-Path $root 'src\FortTunnel.Guard\FortTunnel.Guard.csproj') `
         -c Release -r win-x64 --self-contained false `
         -p:PublishSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
-        "-p:Version=$version" `
+        "-p:Version=$AppVersion" `
         -o $build | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'guard publish failed' }
 
@@ -101,12 +109,12 @@ try {
     New-Item -ItemType Directory -Force $dist | Out-Null
     Write-Host "==> Compiling installer with $IsccPath"
     & $IsccPath `
-        "/DAppVersion=$version" `
+        "/DAppVersion=$AppVersion" `
         "/DSourceDir=$build" `
         (Join-Path $root 'installer\fort-tunnel.iss') | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed' }
 
-    $installer = Join-Path $dist "fort-tunnel-setup-$version-windows-amd64.exe"
+    $installer = Join-Path $dist "fort-tunnel-setup-$AppVersion-windows-amd64.exe"
     if (-not (Test-Path $installer)) {
         throw "安装包未生成：$installer"
     }
