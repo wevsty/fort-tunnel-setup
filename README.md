@@ -44,10 +44,6 @@ Run `set_execution_policy.bat` first; otherwise Windows may refuse to run the ps
 
 This project is built automatically with GitHub Actions. Download binaries from the [Releases](https://github.com/wevsty/fort-tunnel-setup/releases) page.
 
-### Version and release
-
-The repository default project version is stored in the root `VERSION` file (`1.0.0`) and is used for local builds. For a release, push a tag such as `v1.1.1`; the Release workflow extracts the version from that tag, overwrites the workspace `VERSION` file with it, and then builds and publishes the matching installer.
-
 ## License
 
 This project is licensed under the MIT License. See [`LICENSE`](LICENSE).
