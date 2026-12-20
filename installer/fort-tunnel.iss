@@ -69,6 +69,8 @@ en.IconExamples=Examples
 en.IconTools=RDP tools
 en.IconUninstall=Uninstall fort-tunnel
 en.ErrWriteConfig=Failed to write the service configuration: %1%nCheck disk permissions and free space.
+en.RuntimeInstallTitle=Installing .NET Desktop Runtime
+en.RuntimeInstallText=Setup is installing the required .NET Desktop Runtime x64. This may take a few minutes. Please wait...
 en.ErrRuntimeInstall=Failed to install the .NET 10 Desktop Runtime (installer returned %1).%nInstall the .NET 10 Desktop Runtime x64 manually and try again.
 en.ErrServiceInstall=Failed to register the fort-tunnel service (service tool returned %1).%nCheck the log files under services\logs.
 en.ErrServiceStart=The fort-tunnel service was registered but failed to start (service tool returned %1).%nCheck the log files under services\logs, or open services.msc.
@@ -81,6 +83,8 @@ zhcn.IconExamples=示例配置
 zhcn.IconTools=RDP 工具
 zhcn.IconUninstall=卸载 fort-tunnel
 zhcn.ErrWriteConfig=写入服务配置失败：%1%n请检查磁盘权限和可用空间。
+zhcn.RuntimeInstallTitle=正在安装 .NET Desktop Runtime
+zhcn.RuntimeInstallText=安装向导正在安装必需的 .NET Desktop Runtime x64，这可能需要几分钟，请稍候...
 zhcn.ErrRuntimeInstall=安装 .NET 10 Desktop Runtime 失败（安装程序返回 %1）。%n请手动安装 .NET 10 Desktop Runtime x64 后重试。
 zhcn.ErrServiceInstall=注册 fort-tunnel 服务失败（服务工具返回 %1）。%n请检查安装目录 services\logs 下的日志。
 zhcn.ErrServiceStart=fort-tunnel 服务已注册，但启动失败（服务工具返回 %1）。%n请检查安装目录 services\logs 下的日志，或运行 services.msc。
@@ -102,6 +106,7 @@ Type: files; Name: "{app}\fort-tunnel-service.xml"
 Source: "{#SourceDir}\fort-tunnel.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\ftyaml-launcher.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\fort-tunnel-guard.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "detect-dotnet-runtime.ps1"; DestDir: "{tmp}"; Flags: dontcopy
 Source: "{#SourceDir}\windowsdesktop-runtime-win-x64.exe"; DestDir: "{tmp}"; Flags: dontcopy
 Source: "examples\*"; DestDir: "{app}\examples"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "services\*.bat"; DestDir: "{app}\services"; Flags: ignoreversion; Tasks: service
@@ -133,6 +138,11 @@ const
   FirewallRuleName = 'fort-tunnel services';
   GuardExecutableName = 'fort-tunnel-guard.exe';
   RuntimeInstallerName = 'windowsdesktop-runtime-win-x64.exe';
+  RuntimeDetectScriptName = 'detect-dotnet-runtime.ps1';
+  RequiredDesktopRuntimeMajor = '10';
+
+var
+  RuntimeProgressPage: TOutputMarqueeProgressWizardPage;
 
 function Msg(const Name: String): String;
 begin
@@ -140,42 +150,78 @@ begin
   StringChangeEx(Result, '%n', #13#10, True);
 end;
 
-function IsDotNet10DesktopInstalled: Boolean;
-var
-  BaseDir: String;
-  FindRec: TFindRec;
+procedure InitializeWizard;
 begin
-  BaseDir := GetEnv('ProgramW6432');
-  if BaseDir = '' then
-    BaseDir := ExpandConstant('{commonpf}');
-  Result := FindFirst(
-    AddBackslash(BaseDir) + 'dotnet\shared\Microsoft.WindowsDesktop.App\10.0.*',
-    FindRec);
-  if Result then
-    FindClose(FindRec);
+  RuntimeProgressPage := CreateOutputMarqueeProgressPage(
+    Msg('RuntimeInstallTitle'),
+    Msg('RuntimeInstallText'));
+end;
+
+function IsDotNetDesktopRuntimeInstalled: Boolean;
+var
+  PowerShell, Script, Params: String;
+  Code: Integer;
+begin
+  Result := False;
+  ExtractTemporaryFile(RuntimeDetectScriptName);
+  Script := ExpandConstant('{tmp}\' + RuntimeDetectScriptName);
+
+  PowerShell := ExpandConstant('{win}\System32\WindowsPowerShell\v1.0\powershell.exe');
+  if not FileExists(PowerShell) then
+    PowerShell := 'powershell.exe';
+
+  Params := '-NoProfile -ExecutionPolicy Bypass -File "' + Script +
+    '" -MajorVersion ' + RequiredDesktopRuntimeMajor;
+
+  if not Exec(PowerShell, Params, '', SW_HIDE, ewWaitUntilTerminated, Code) then
+  begin
+    Log('.NET Desktop Runtime detection script could not be started');
+    Exit;
+  end;
+  Log('.NET Desktop Runtime detection script exited with code ' + IntToStr(Code));
+  Result := Code = 0;
 end;
 
 function EnsureDotNetRuntime(var NeedsRestart: Boolean): String;
 var
   InstallerPath: String;
   Code: Integer;
+  ShowedProgress: Boolean;
 begin
   Result := '';
-  if IsDotNet10DesktopInstalled then
-    Exit;
-
-  ExtractTemporaryFile(RuntimeInstallerName);
-  InstallerPath := ExpandConstant('{tmp}\' + RuntimeInstallerName);
-  if not Exec(InstallerPath, '/install /quiet /norestart', '', SW_HIDE,
-    ewWaitUntilTerminated, Code) then
+  ShowedProgress := False;
+  if not WizardSilent then
   begin
-    Result := FmtMessage(Msg('ErrRuntimeInstall'), ['?']);
-    Exit;
+    RuntimeProgressPage.Show;
+    RuntimeProgressPage.Animate;
+    ShowedProgress := True;
   end;
-  if Code = 3010 then
-    NeedsRestart := True;
-  if (Code <> 0) and (Code <> 3010) then
-    Result := FmtMessage(Msg('ErrRuntimeInstall'), [IntToStr(Code)]);
+  try
+    if IsDotNetDesktopRuntimeInstalled then
+      Exit;
+
+    ExtractTemporaryFile(RuntimeInstallerName);
+    InstallerPath := ExpandConstant('{tmp}\' + RuntimeInstallerName);
+    if not WizardSilent then
+      RuntimeProgressPage.Animate;
+
+    Log('Installing .NET Desktop Runtime: ' + InstallerPath);
+    if not Exec(InstallerPath, '/install /quiet /norestart', '', SW_HIDE,
+      ewWaitUntilTerminated, Code) then
+    begin
+      Log('.NET Desktop Runtime installer could not be started');
+      Result := FmtMessage(Msg('ErrRuntimeInstall'), ['?']);
+      Exit;
+    end;
+    Log('.NET Desktop Runtime installer exited with code ' + IntToStr(Code));
+    if Code = 3010 then
+      NeedsRestart := True;
+    if (Code <> 0) and (Code <> 3010) then
+      Result := FmtMessage(Msg('ErrRuntimeInstall'), [IntToStr(Code)]);
+  finally
+    if ShowedProgress then
+      RuntimeProgressPage.Hide;
+  end;
 end;
 
 function RunInitConfig(var ExitCode: Integer): Boolean;
