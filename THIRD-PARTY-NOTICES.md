@@ -25,7 +25,7 @@
 ## YamlDotNet
 
 - 项目：https://github.com/aaubry/YamlDotNet
-- 版本：18.1.1
+- 版本：18.1.2
 - 许可：MIT
 - 用途：解析 `services/guard.yaml` 配置文件。
 
@@ -40,7 +40,7 @@
 ## Microsoft.Extensions.Hosting / WindowsServices / ServiceProcess.ServiceController
 
 - 项目：https://github.com/dotnet/runtime
-- 版本：10.0.16
+- 版本：11.0.1
 - 许可：MIT
 - 用途：Windows 服务宿主、托管生命周期与服务控制。
 
