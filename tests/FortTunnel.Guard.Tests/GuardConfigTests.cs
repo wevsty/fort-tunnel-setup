@@ -27,8 +27,7 @@ public sealed class GuardConfigTests
     [Fact]
     public void InstallerDefaultGuardConfigMatchesCoreLine()
     {
-        string path = Path.Combine(AppContext.BaseDirectory, "guard.yaml");
-        GuardConfig config = GuardConfig.Load(path);
+        GuardConfig config = LoadInstallerDefaultGuardConfig();
 
         GuardMatch match = config.Match(SampleBlockedLine);
 
@@ -291,8 +290,7 @@ public sealed class GuardConfigTests
         GuardConfig builtIn = GuardConfig.CreateDefault();
         Assert.Contains(expected, builtIn.Allowlist);
 
-        string path = Path.Combine(AppContext.BaseDirectory, "guard.yaml");
-        GuardConfig installer = GuardConfig.Load(path);
+        GuardConfig installer = LoadInstallerDefaultGuardConfig();
         Assert.Contains(expected, installer.Allowlist);
     }
 
@@ -333,6 +331,30 @@ public sealed class GuardConfigTests
         Assert.False(loopback.IsBlockable());
         Assert.True(IpPrefix.TryParse("2001:db8::/64", out IpPrefix v6));
         Assert.Equal("2001:db8::/64", v6.ToString());
+    }
+
+    private static GuardConfig LoadInstallerDefaultGuardConfig()
+    {
+        string scriptPath = Path.Combine(AppContext.BaseDirectory, "init_config.ps1");
+        string script = File.ReadAllText(scriptPath);
+        const string startMarker = "$GuardConfigTemplate = @'";
+        int start = script.IndexOf(startMarker, StringComparison.Ordinal);
+        Assert.True(start >= 0, "guard configuration template was not found in init_config.ps1");
+        start = script.IndexOf('\n', start);
+        Assert.True(start >= 0, "guard configuration template start line was not terminated");
+        start++;
+        int end = script.IndexOf("\n'@", start, StringComparison.Ordinal);
+        Assert.True(end >= 0, "guard configuration template terminator was not found in init_config.ps1");
+        string yaml = script.Substring(start, end - start).TrimEnd('\r');
+        string path = WriteConfig(yaml);
+        try
+        {
+            return GuardConfig.Load(path);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     private static string WriteConfig(string yaml)

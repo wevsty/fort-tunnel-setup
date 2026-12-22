@@ -17,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="..\..\installer\services\guard.yaml" Link="guard.yaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\installer\services\init_config.ps1" Link="init_config.ps1" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

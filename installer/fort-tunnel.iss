@@ -111,7 +111,6 @@ Source: "{#SourceDir}\windowsdesktop-runtime-win-x64.exe"; DestDir: "{tmp}"; Fla
 Source: "examples\*"; DestDir: "{app}\examples"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "services\*.bat"; DestDir: "{app}\services"; Flags: ignoreversion; Tasks: service
 Source: "services\*.ps1"; DestDir: "{app}\services"; Flags: ignoreversion; Tasks: service
-Source: "services\guard.yaml"; DestDir: "{app}\services"; Flags: ignoreversion onlyifdoesntexist; Tasks: service
 Source: "tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.ftsetup.txt"; Flags: ignoreversion
