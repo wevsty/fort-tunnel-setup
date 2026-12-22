@@ -236,11 +236,20 @@ internal sealed class CoreSupervisor : ICoreSupervisor
 
     private async Task ObserveStartupAsync(CoreProcess core, CancellationToken stoppingToken)
     {
-        DateTime deadline = DateTime.UtcNow + _options.StartupObservation;
+        DateTime deadlineUtc = DateTime.UtcNow + _options.StartupObservation;
         while (true)
         {
             if (core.Process.HasExited)
             {
+                DateTime? exitTimeUtc = SafeGetExitTimeUtc(core.Process);
+                bool exitedDuringStartup = exitTimeUtc is not null
+                    ? exitTimeUtc.Value <= deadlineUtc
+                    : DateTime.UtcNow <= deadlineUtc;
+                if (!exitedDuringStartup)
+                {
+                    return;
+                }
+
                 await WaitForPumpsAsync(core).ConfigureAwait(false);
                 ClearCurrentCore(core);
                 int exitCode = SafeGetExitCode(core.Process);
@@ -249,7 +258,7 @@ internal sealed class CoreSupervisor : ICoreSupervisor
                     "fort-tunnel core exited during startup with code " + exitCode + "; check " + _options.LogPath);
             }
 
-            if (DateTime.UtcNow >= deadline)
+            if (DateTime.UtcNow >= deadlineUtc)
             {
                 return;
             }
@@ -477,6 +486,18 @@ internal sealed class CoreSupervisor : ICoreSupervisor
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
         {
             return -1;
+        }
+    }
+
+    private static DateTime? SafeGetExitTimeUtc(Process process)
+    {
+        try
+        {
+            return process.ExitTime.ToUniversalTime();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            return null;
         }
     }
 
