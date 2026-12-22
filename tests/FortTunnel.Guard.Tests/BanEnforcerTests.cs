@@ -239,12 +239,15 @@ public sealed class BanEnforcerTests
 
 public sealed class WfpFirewallTests
 {
+    private static readonly Guid TestProviderKey = new("9a3d6f2c-41b8-4e7a-b5c9-2d8f0a6e1c74");
+    private static readonly Guid TestSublayerKey = new("c4e8a1d5-7b2f-4c93-8e6a-1f0b3d9c5e28");
+
     [Fact]
     public void CanAddAndDeleteIpv4AndIpv6Filters()
     {
         string appPath = Environment.ProcessPath
             ?? throw new InvalidOperationException("process path is unavailable");
-        using WfpFirewall firewall = new(appPath);
+        using WfpFirewall firewall = new(appPath, TestProviderKey, TestSublayerKey);
 
         Guid v4Rule = Guid.NewGuid();
         firewall.AddBlock(Parse("192.0.2.10/32"), v4Rule, "fort-tunnel guard test v4");

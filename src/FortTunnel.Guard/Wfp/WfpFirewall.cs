@@ -20,6 +20,8 @@ internal sealed class WfpFirewall : IWfpFirewall
 
     private readonly object _gate = new();
     private readonly string _appIdFilePath;
+    private readonly Guid _providerKey;
+    private readonly Guid _sublayerKey;
     private SafeHFWPENG? _engine;
     private byte[]? _appId;
     private Timer? _healthTimer;
@@ -27,12 +29,31 @@ internal sealed class WfpFirewall : IWfpFirewall
     private bool _disposed;
 
     public WfpFirewall(string appIdFilePath)
+        : this(appIdFilePath, ProviderKey, SublayerKey)
+    {
+    }
+
+    internal WfpFirewall(string appIdFilePath, Guid providerKey, Guid sublayerKey)
     {
         if (string.IsNullOrWhiteSpace(appIdFilePath))
         {
             throw new ArgumentException("WFP application ID path is empty", nameof(appIdFilePath));
         }
+        if (providerKey == Guid.Empty)
+        {
+            throw new ArgumentException("WFP provider key is empty", nameof(providerKey));
+        }
+        if (sublayerKey == Guid.Empty)
+        {
+            throw new ArgumentException("WFP sublayer key is empty", nameof(sublayerKey));
+        }
+        if (providerKey == sublayerKey)
+        {
+            throw new ArgumentException("WFP provider and sublayer keys must differ");
+        }
         _appIdFilePath = appIdFilePath;
+        _providerKey = providerKey;
+        _sublayerKey = sublayerKey;
         lock (_gate)
         {
             OpenLocked();
@@ -150,8 +171,8 @@ internal sealed class WfpFirewall : IWfpFirewall
                         description = "fort-tunnel guard dynamic block",
                     },
                     layerKey = layerKey,
-                    subLayerKey = SublayerKey,
-                    providerKey = new GuidPtr(ProviderKey),
+                    subLayerKey = _sublayerKey,
+                    providerKey = new GuidPtr(_providerKey),
                     weight = new FWP_VALUE0
                     {
                         type = FWP_DATA_TYPE.FWP_EMPTY,
@@ -262,7 +283,7 @@ internal sealed class WfpFirewall : IWfpFirewall
     {
         try
         {
-            Guid key = SublayerKey;
+            Guid key = _sublayerKey;
             Win32Error error = FwpUClnt.FwpmSubLayerGetByKey0(
                 engine,
                 in key,
@@ -341,7 +362,7 @@ internal sealed class WfpFirewall : IWfpFirewall
 
             FWPM_PROVIDER0 provider = new()
             {
-                providerKey = ProviderKey,
+                providerKey = _providerKey,
                 displayData = new FWPM_DISPLAY_DATA0
                 {
                     name = "fort-tunnel guard",
@@ -353,13 +374,13 @@ internal sealed class WfpFirewall : IWfpFirewall
 
             FWPM_SUBLAYER0 sublayer = new()
             {
-                subLayerKey = SublayerKey,
+                subLayerKey = _sublayerKey,
                 displayData = new FWPM_DISPLAY_DATA0
                 {
                     name = "fort-tunnel guard block",
                     description = "fort-tunnel guard dynamic block sublayer",
                 },
-                providerKey = new GuidPtr(ProviderKey),
+                providerKey = new GuidPtr(_providerKey),
                 weight = SublayerWeight,
             };
             error = FwpUClnt.FwpmSubLayerAdd0(engine, in sublayer, default);
