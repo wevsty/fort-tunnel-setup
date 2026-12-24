@@ -44,7 +44,18 @@ internal sealed class LauncherCore : IDisposable
     {
         _corePathOverride = corePathOverride;
         _startInfoFactory = startInfoFactory;
-        _job = new JobObject();
+        JobObject job = new();
+        try
+        {
+            job.EnableKillOnJobClose();
+            job.SetActiveProcessLimit(1);
+        }
+        catch
+        {
+            job.Dispose();
+            throw;
+        }
+        _job = job;
     }
 
     public event Action<int, string>? OutputReceived;

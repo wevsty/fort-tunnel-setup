@@ -11,15 +11,18 @@ using Microsoft.Win32.SafeHandles;
 namespace FortTunnel.Native;
 
 /// <summary>
-/// Owns a Job Object configured with kill-on-close so that any child process
-/// cannot outlive its supervisor, including on abnormal exit.
+/// Owns a Job Object. Limits are opt-in and must be configured explicitly
+/// through <see cref="EnableKillOnJobClose"/> and <see cref="SetActiveProcessLimit"/>.
 /// </summary>
 internal sealed class JobObject : IDisposable
 {
     private const int JobObjectExtendedLimitInformationClass = 9;
+    private const uint JobObjectLimitActiveProcess = 0x00000008;
     private const uint JobObjectLimitKillOnJobClose = 0x00002000;
 
     private IntPtr _handle;
+    private uint _limitFlags;
+    private uint _activeProcessLimit;
 
     public JobObject()
     {
@@ -28,12 +31,37 @@ internal sealed class JobObject : IDisposable
         {
             throw new Win32Exception(Marshal.GetLastWin32Error(), "failed to create job object");
         }
+    }
 
+    public void EnableKillOnJobClose()
+    {
+        EnsureNotDisposed();
+        uint limitFlags = _limitFlags | JobObjectLimitKillOnJobClose;
+        ApplyLimits(limitFlags, _activeProcessLimit);
+        _limitFlags = limitFlags;
+    }
+
+    public void SetActiveProcessLimit(uint limit)
+    {
+        if (limit == 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(limit));
+        }
+        EnsureNotDisposed();
+        uint limitFlags = _limitFlags | JobObjectLimitActiveProcess;
+        ApplyLimits(limitFlags, limit);
+        _limitFlags = limitFlags;
+        _activeProcessLimit = limit;
+    }
+
+    private void ApplyLimits(uint limitFlags, uint activeProcessLimit)
+    {
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION info = new()
         {
             BasicLimitInformation = new()
             {
-                LimitFlags = JobObjectLimitKillOnJobClose,
+                LimitFlags = limitFlags,
+                ActiveProcessLimit = activeProcessLimit,
             },
         };
         if (!SetInformationJobObject(
@@ -42,10 +70,17 @@ internal sealed class JobObject : IDisposable
                 ref info,
                 (uint)Marshal.SizeOf<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>()))
         {
-            int error = Marshal.GetLastWin32Error();
-            CloseHandle(_handle);
-            _handle = IntPtr.Zero;
-            throw new Win32Exception(error, "failed to configure job object");
+            throw new Win32Exception(
+                Marshal.GetLastWin32Error(),
+                "failed to configure job object");
+        }
+    }
+
+    private void EnsureNotDisposed()
+    {
+        if (_handle == IntPtr.Zero)
+        {
+            throw new ObjectDisposedException(nameof(JobObject));
         }
     }
 
@@ -150,9 +185,10 @@ internal sealed class JobProcess : IDisposable
     private const uint WaitTimeout = 0x00000102;
     private const nuint ProcThreadAttributeJobList = 0x0002000D;
     private const nuint ProcThreadAttributeHandleList = 0x00020002;
+    private const int ProcessAttributeCount = 2;
     private const uint StartfUseStdHandles = 0x00000100;
     private const uint ExtendedStartupInfoPresent = 0x00080000;
-    private const uint CreateNoWindow = 0x08000000;
+    private const uint DetachedProcess = 0x00000008;
     private const uint HandleFlagInherit = 0x00000001;
     private const uint DuplicateSameAccess = 0x00000002;
     private const uint HeapZeroMemory = 0x00000008;
@@ -273,7 +309,7 @@ internal sealed class JobProcess : IDisposable
         }
     }
 
-    public static JobProcess Start(ProcessStartInfo startInfo, JobObject job)
+    public static JobProcess Start(ProcessStartInfo startInfo, JobObject job, IntPtr userToken = default)
     {
         ArgumentNullException.ThrowIfNull(startInfo);
         ArgumentNullException.ThrowIfNull(job);
@@ -368,13 +404,21 @@ internal sealed class JobProcess : IDisposable
             uint creationFlags = ExtendedStartupInfoPresent;
             if (startInfo.CreateNoWindow)
             {
-                creationFlags |= CreateNoWindow;
+                // All standard streams are redirected via pipes, so the
+                // console process does not need a console. DETACHED_PROCESS
+                // avoids creating a hidden conhost.exe and keeps the job's
+                // single active process slot occupied only by the core.
+                creationFlags |= DetachedProcess;
             }
 
             StringBuilder commandLine = new(
                 commandLineText,
                 Math.Max(256, commandLineText.Length + 1));
-            if (!CreateProcessW(
+            PROCESS_INFORMATION processInfo;
+            bool created;
+            if (userToken == IntPtr.Zero)
+            {
+                created = CreateProcessW(
                     IntPtr.Zero,
                     commandLine,
                     IntPtr.Zero,
@@ -384,7 +428,24 @@ internal sealed class JobProcess : IDisposable
                     IntPtr.Zero,
                     startInfo.WorkingDirectory.Length == 0 ? null : startInfo.WorkingDirectory,
                     ref startupInfo,
-                    out PROCESS_INFORMATION processInfo))
+                    out processInfo);
+            }
+            else
+            {
+                created = CreateProcessAsUserW(
+                    userToken,
+                    IntPtr.Zero,
+                    commandLine,
+                    IntPtr.Zero,
+                    IntPtr.Zero,
+                    true,
+                    creationFlags,
+                    IntPtr.Zero,
+                    startInfo.WorkingDirectory.Length == 0 ? null : startInfo.WorkingDirectory,
+                    ref startupInfo,
+                    out processInfo);
+            }
+            if (!created)
             {
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "failed to create process");
             }
@@ -658,7 +719,7 @@ internal sealed class JobProcess : IDisposable
     private static IntPtr CreateAttributeList()
     {
         nuint size = 0;
-        InitializeProcThreadAttributeList(IntPtr.Zero, 2, 0, ref size);
+        InitializeProcThreadAttributeList(IntPtr.Zero, ProcessAttributeCount, 0, ref size);
         if (size == 0)
         {
             throw new Win32Exception(Marshal.GetLastWin32Error(), "failed to size process attribute list");
@@ -669,7 +730,7 @@ internal sealed class JobProcess : IDisposable
         {
             throw new OutOfMemoryException("failed to allocate process attribute list");
         }
-        if (!InitializeProcThreadAttributeList(attributeList, 2, 0, ref size))
+        if (!InitializeProcThreadAttributeList(attributeList, ProcessAttributeCount, 0, ref size))
         {
             int error = Marshal.GetLastWin32Error();
             HeapFree(GetProcessHeap(), 0, attributeList);
@@ -845,6 +906,21 @@ internal sealed class JobProcess : IDisposable
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool CreateProcessW(
+        IntPtr lpApplicationName,
+        StringBuilder lpCommandLine,
+        IntPtr lpProcessAttributes,
+        IntPtr lpThreadAttributes,
+        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandles,
+        uint dwCreationFlags,
+        IntPtr lpEnvironment,
+        string? lpCurrentDirectory,
+        ref STARTUPINFOEX lpStartupInfo,
+        out PROCESS_INFORMATION lpProcessInformation);
+
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CreateProcessAsUserW(
+        IntPtr hToken,
         IntPtr lpApplicationName,
         StringBuilder lpCommandLine,
         IntPtr lpProcessAttributes,

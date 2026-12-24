@@ -6,6 +6,7 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using FortTunnel.Guard.Native;
 using FortTunnel.Guard.Service;
 using FortTunnel.Native;
 using Serilog;
@@ -35,6 +36,7 @@ internal sealed class CoreSupervisor : ICoreSupervisor
     private readonly object _gate = new();
     private readonly CoreSupervisorOptions _options;
     private readonly Func<ProcessStartInfo>? _startInfoFactory;
+    private readonly Func<ProcessStartInfo, JobObject, JobProcess> _processStarter;
     private readonly JobObject _job;
     private CoreProcess? _currentCore;
     private CoreLogWriter? _logWriter;
@@ -43,11 +45,26 @@ internal sealed class CoreSupervisor : ICoreSupervisor
     private Task? _stopTask;
     private DateTime _lastLogWriteErrorUtc = DateTime.MinValue;
 
-    public CoreSupervisor(CoreSupervisorOptions options, Func<ProcessStartInfo>? startInfoFactory = null)
+    public CoreSupervisor(
+        CoreSupervisorOptions options,
+        Func<ProcessStartInfo>? startInfoFactory = null,
+        Func<ProcessStartInfo, JobObject, JobProcess>? processStarter = null)
     {
         _options = options;
         _startInfoFactory = startInfoFactory;
-        _job = new JobObject();
+        _processStarter = processStarter ?? StartCoreProcess;
+        JobObject job = new();
+        try
+        {
+            job.EnableKillOnJobClose();
+            job.SetActiveProcessLimit(1);
+        }
+        catch
+        {
+            job.Dispose();
+            throw;
+        }
+        _job = job;
     }
 
     public event Action<string>? OutputLine;
@@ -124,7 +141,7 @@ internal sealed class CoreSupervisor : ICoreSupervisor
 
         try
         {
-            process = JobProcess.Start(startInfo, _job);
+            process = _processStarter(startInfo, _job);
 
             try
             {
@@ -159,6 +176,12 @@ internal sealed class CoreSupervisor : ICoreSupervisor
             }
             throw;
         }
+    }
+
+    private static JobProcess StartCoreProcess(ProcessStartInfo startInfo, JobObject job)
+    {
+        using LocalServiceToken token = LocalServiceToken.Create();
+        return JobProcess.Start(startInfo, job, token.Handle);
     }
 
     private ProcessStartInfo CreateStartInfo()

@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using FortTunnel.Guard;
 using FortTunnel.Guard.Service;
+using FortTunnel.Native;
 using Xunit;
 
 namespace FortTunnel.Guard.Tests;
@@ -167,7 +168,8 @@ public sealed class CoreSupervisorTests
     public async Task CapturesCoreOutputAndStopsProcess()
     {
         using SupervisorHarness harness = new(
-            "/d /c \"echo stdout-line & echo stderr-line 1>&2 & ping -n 30 127.0.0.1 >nul\"");
+            Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
+            "/d /c \"echo stdout-line & echo stderr-line 1>&2 & for /L %i in (1,1,50000000) do @rem\"");
         try
         {
             await harness.Supervisor.StartAsync(CancellationToken.None);
@@ -192,7 +194,8 @@ public sealed class CoreSupervisorTests
     public async Task RestartsCoreAfterUnexpectedExit()
     {
         using SupervisorHarness harness = new(
-            "/d /c \"echo run-line & ping -n 2 127.0.0.1 >nul & exit /b 7\"",
+            Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
+            "/d /c \"echo run-line & for /L %i in (1,1,2000000) do @rem & exit /b 7\"",
             restartDelay: TimeSpan.FromMilliseconds(100));
         try
         {
@@ -219,7 +222,9 @@ public sealed class CoreSupervisorTests
     [Fact]
     public async Task StartupExitFailsStartAsync()
     {
-        using SupervisorHarness harness = new("/d /c \"echo fail-line & exit /b 5\"");
+        using SupervisorHarness harness = new(
+            Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
+            "/d /c \"echo fail-line & exit /b 5\"");
         try
         {
             InvalidOperationException error = await Assert.ThrowsAsync<InvalidOperationException>(
@@ -239,7 +244,7 @@ public sealed class CoreSupervisorTests
         private readonly string _directory;
         private readonly object _gate = new();
 
-        public SupervisorHarness(string command, TimeSpan? restartDelay = null)
+        public SupervisorHarness(string fileName, string arguments, TimeSpan? restartDelay = null)
         {
             _directory = Path.Combine(
                 Path.GetTempPath(),
@@ -248,11 +253,10 @@ public sealed class CoreSupervisorTests
             string configPath = Path.Combine(_directory, "service.yaml");
             File.WriteAllText(configPath, "listen: {}\n");
             LogPath = Path.Combine(_directory, "logs", "fort-tunnel.log");
-            string shell = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
 
             CoreSupervisorOptions options = new()
             {
-                CorePath = shell,
+                CorePath = fileName,
                 ConfigPath = configPath,
                 WorkingDirectory = _directory,
                 LogPath = LogPath,
@@ -264,8 +268,8 @@ public sealed class CoreSupervisorTests
                 options,
                 () => new ProcessStartInfo
                 {
-                    FileName = shell,
-                    Arguments = command,
+                    FileName = fileName,
+                    Arguments = arguments,
                     WorkingDirectory = _directory,
                     UseShellExecute = false,
                     CreateNoWindow = true,
@@ -274,7 +278,8 @@ public sealed class CoreSupervisorTests
                     RedirectStandardError = true,
                     StandardOutputEncoding = new UTF8Encoding(false),
                     StandardErrorEncoding = new UTF8Encoding(false),
-                });
+                },
+                (startInfo, job) => JobProcess.Start(startInfo, job));
             Supervisor.OutputLine += line =>
             {
                 lock (_gate)
@@ -334,3 +339,4 @@ public sealed class CoreSupervisorTests
         }
     }
 }
+

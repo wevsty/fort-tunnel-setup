@@ -16,7 +16,8 @@ public sealed class LauncherCoreTests
     public void StartCapturesOutputAndStopReportsRequestedExit()
     {
         using CoreHarness harness = new(
-            "/d /c \"echo stdout-line & echo stderr-line 1>&2 & ping -n 30 127.0.0.1 >nul\"");
+            Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
+            "/d /c \"echo stdout-line & echo stderr-line 1>&2 & for /L %i in (1,1,50000000) do @rem\"");
 
         int runId = harness.Core.Start(harness.ConfigPath);
         Assert.True(runId > 0);
@@ -37,6 +38,7 @@ public sealed class LauncherCoreTests
     public void UnexpectedExitReportsExitCodeAndKeepsOutput()
     {
         using CoreHarness harness = new(
+            Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe",
             "/d /c \"echo before-exit & echo exit-stderr 1>&2 & exit /b 7\"");
 
         int runId = harness.Core.Start(harness.ConfigPath);
@@ -60,7 +62,7 @@ public sealed class LauncherCoreTests
         private CoreExitInfo? _exit;
         private int _lineCount;
 
-        public CoreHarness(string command)
+        public CoreHarness(string fileName, string arguments)
         {
             _directory = Path.Combine(
                 Path.GetTempPath(),
@@ -69,15 +71,14 @@ public sealed class LauncherCoreTests
             ConfigPath = Path.Combine(_directory, "sample.ftyaml");
             File.WriteAllText(ConfigPath, "listen: {}\n");
 
-            string shell = Environment.GetEnvironmentVariable("ComSpec") ?? "cmd.exe";
             Core = new LauncherCore(
-                shell,
+                fileName,
                 (_, configPath) =>
                 {
                     ProcessStartInfo info = new()
                     {
-                        FileName = shell,
-                        Arguments = command,
+                        FileName = fileName,
+                        Arguments = arguments,
                         WorkingDirectory = Path.GetDirectoryName(configPath) ?? _directory,
                         UseShellExecute = false,
                         CreateNoWindow = true,
