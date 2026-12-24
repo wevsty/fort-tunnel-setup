@@ -29,7 +29,6 @@ internal static class ScmManager
 
     private const uint ServiceConfigDescription = 1;
     private const uint ServiceConfigFailureActions = 2;
-    private const uint ServiceConfigDelayedAutoStartInfo = 3;
     private const uint ServiceConfigFailureActionsFlag = 4;
 
     private const uint ScActionRestart = 1;
@@ -352,16 +351,6 @@ internal static class ScmManager
                 "failed to set service description: " + Win32Message(Marshal.GetLastWin32Error()));
         }
 
-        SERVICE_DELAYED_AUTO_START_INFO delayed = new()
-        {
-            fDelayedAutostart = true,
-        };
-        if (!ChangeServiceConfig2DelayedAutoStart(service, ServiceConfigDelayedAutoStartInfo, ref delayed))
-        {
-            throw new InvalidOperationException(
-                "failed to configure delayed auto start: " + Win32Message(Marshal.GetLastWin32Error()));
-        }
-
         SC_ACTION[] actionValues =
         [
             new SC_ACTION { Type = ScActionRestart, Delay = FailureRestartDelayMilliseconds },
@@ -466,13 +455,6 @@ internal static class ScmManager
 
     [DllImport("advapi32.dll", EntryPoint = "ChangeServiceConfig2W", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool ChangeServiceConfig2DelayedAutoStart(
-        IntPtr service,
-        uint infoLevel,
-        ref SERVICE_DELAYED_AUTO_START_INFO info);
-
-    [DllImport("advapi32.dll", EntryPoint = "ChangeServiceConfig2W", CharSet = CharSet.Unicode, SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ChangeServiceConfig2FailureActions(
         IntPtr service,
         uint infoLevel,
@@ -497,13 +479,6 @@ internal static class ScmManager
     private struct SERVICE_DESCRIPTION
     {
         public string? lpDescription;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct SERVICE_DELAYED_AUTO_START_INFO
-    {
-        [MarshalAs(UnmanagedType.Bool)]
-        public bool fDelayedAutostart;
     }
 
     [StructLayout(LayoutKind.Sequential)]
