@@ -3,6 +3,8 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
+using FortTunnel.Native;
 
 namespace FortTunnel.Launcher;
 
@@ -12,7 +14,7 @@ internal sealed class LauncherCore : IDisposable
 {
     private sealed class RunState
     {
-        public RunState(int id, Process process)
+        public RunState(int id, JobProcess process)
         {
             Id = id;
             Process = process;
@@ -20,7 +22,7 @@ internal sealed class LauncherCore : IDisposable
 
         public int Id { get; }
 
-        public Process Process { get; }
+        public JobProcess Process { get; }
 
         public bool StopRequested { get; set; }
 
@@ -33,6 +35,7 @@ internal sealed class LauncherCore : IDisposable
     private readonly JobObject _job;
     private RunState? _current;
     private int _nextRunId;
+    private bool _starting;
     private bool _disposed;
 
     public LauncherCore(
@@ -76,10 +79,6 @@ internal sealed class LauncherCore : IDisposable
         ProcessStartInfo startInfo = _startInfoFactory is null
             ? CreateStartInfo(corePath, workingDirectory, normalizedConfig)
             : _startInfoFactory(corePath, normalizedConfig);
-        Process process = new()
-        {
-            StartInfo = startInfo,
-        };
 
         int runId;
         lock (_gate)
@@ -88,40 +87,19 @@ internal sealed class LauncherCore : IDisposable
             {
                 throw new ObjectDisposedException(nameof(LauncherCore));
             }
-            if (_current is not null)
+            if (_current is not null || _starting)
             {
                 throw new InvalidOperationException("fort-tunnel is already running");
             }
+            _starting = true;
             _nextRunId++;
             runId = _nextRunId;
-            _current = new RunState(runId, process);
         }
 
+        JobProcess? process = null;
         try
         {
-            process.EnableRaisingEvents = true;
-            process.OutputDataReceived += (_, e) =>
-            {
-                if (e.Data is not null)
-                {
-                    OutputReceived?.Invoke(runId, e.Data);
-                }
-            };
-            process.ErrorDataReceived += (_, e) =>
-            {
-                if (e.Data is not null)
-                {
-                    OutputReceived?.Invoke(runId, e.Data);
-                }
-            };
-            process.Exited += (_, _) => OnProcessExited(process, runId);
-
-            if (!process.Start())
-            {
-                throw new InvalidOperationException("failed to start fort-tunnel");
-            }
-
-            _job.Assign(process);
+            process = JobProcess.Start(startInfo, _job);
 
             try
             {
@@ -131,31 +109,50 @@ internal sealed class LauncherCore : IDisposable
             {
             }
 
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    throw new ObjectDisposedException(nameof(LauncherCore));
+                }
+                _current = new RunState(runId, process);
+                _starting = false;
+            }
+
+            Task outputPump = PumpLinesAsync(process.StandardOutput, runId);
+            Task errorPump = PumpLinesAsync(process.StandardError, runId);
+            _ = WatchProcessAsync(process, runId, outputPump, errorPump);
             return runId;
         }
         catch (Exception ex)
         {
             lock (_gate)
             {
+                _starting = false;
                 if (_current is not null && ReferenceEquals(_current.Process, process))
                 {
                     _current = null;
                 }
             }
-            try
+            if (process is not null)
             {
-                if (!SafeHasExited(process))
+                try
                 {
-                    process.Kill(entireProcessTree: true);
+                    if (!SafeHasExited(process))
+                    {
+                        process.KillTree();
+                    }
                 }
+                catch (Exception)
+                {
+                }
+                process.Dispose();
             }
-            catch (Exception)
-            {
-            }
-            process.Dispose();
 
+            if (ex is ObjectDisposedException)
+            {
+                throw;
+            }
             if (ex is InvalidOperationException or Win32Exception or IOException)
             {
                 throw new InvalidOperationException("failed to start " + corePath + ": " + ex.Message, ex);
@@ -177,18 +174,19 @@ internal sealed class LauncherCore : IDisposable
             run.StopRequested = true;
         }
 
+        JobProcess process = run.Process;
         try
         {
-            if (!SafeHasExited(run.Process))
+            if (!SafeHasExited(process))
             {
-                run.Process.Kill(entireProcessTree: true);
+                process.KillTree();
             }
         }
-        catch (InvalidOperationException ex) when (SafeHasExited(run.Process))
+        catch (InvalidOperationException ex) when (SafeHasExited(process))
         {
             _ = ex;
         }
-        catch (Win32Exception ex) when (SafeHasExited(run.Process))
+        catch (Win32Exception ex) when (SafeHasExited(process))
         {
             _ = ex;
         }
@@ -201,22 +199,13 @@ internal sealed class LauncherCore : IDisposable
             throw new InvalidOperationException("failed to stop fort-tunnel: " + ex.Message, ex);
         }
 
-        if (!run.Process.WaitForExit(5000))
+        if (!SafeHasExited(process) && !process.WaitForExit(5000))
         {
             throw new InvalidOperationException("timed out waiting for fort-tunnel to exit");
         }
 
-        int exitCode;
-        try
-        {
-            exitCode = run.Process.ExitCode;
-        }
-        catch (InvalidOperationException)
-        {
-            exitCode = -1;
-        }
-
-        CompleteRun(run.Id, run.Process, exitCode);
+        int exitCode = SafeGetExitCode(process);
+        CompleteRun(run.Id, process, exitCode);
         return true;
     }
 
@@ -283,37 +272,63 @@ internal sealed class LauncherCore : IDisposable
         return info;
     }
 
-    private void OnProcessExited(Process process, int runId)
+    private async Task PumpLinesAsync(StreamReader reader, int runId)
     {
         try
         {
-            // Wait until asynchronous output event handlers have drained the pipes.
-            process.WaitForExit();
+            while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+            {
+                OutputReceived?.Invoke(runId, line);
+            }
         }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
         {
         }
-
-        int exitCode;
-        try
-        {
-            exitCode = process.ExitCode;
-        }
-        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
-        {
-            exitCode = -1;
-        }
-
-        CompleteRun(runId, process, exitCode);
     }
 
-    private void CompleteRun(int runId, Process process, int exitCode)
+    private async Task WatchProcessAsync(
+        JobProcess process,
+        int runId,
+        Task outputPump,
+        Task errorPump)
+    {
+        try
+        {
+            try
+            {
+                await process.WaitForExitAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+            {
+            }
+
+            try
+            {
+                await Task.WhenAll(outputPump, errorPump).ConfigureAwait(false);
+            }
+            catch (Exception)
+            {
+            }
+
+            int exitCode = SafeGetExitCode(process);
+            CompleteRun(runId, process, exitCode);
+        }
+        finally
+        {
+            process.Dispose();
+        }
+    }
+
+    private void CompleteRun(int runId, JobProcess process, int exitCode)
     {
         CoreExitInfo? info = null;
         lock (_gate)
         {
             RunState? run = _current;
-            if (run is null || run.Id != runId || !ReferenceEquals(run.Process, process) || run.ExitReported)
+            if (run is null ||
+                run.Id != runId ||
+                !ReferenceEquals(run.Process, process) ||
+                run.ExitReported)
             {
                 return;
             }
@@ -325,7 +340,19 @@ internal sealed class LauncherCore : IDisposable
         ProcessExited?.Invoke(info);
     }
 
-    private static bool SafeHasExited(Process process)
+    private static int SafeGetExitCode(JobProcess process)
+    {
+        try
+        {
+            return process.ExitCode;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
+        {
+            return -1;
+        }
+    }
+
+    private static bool SafeHasExited(JobProcess process)
     {
         try
         {

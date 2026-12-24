@@ -12,6 +12,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="..\Shared\JobProcess.cs" Link="Native\JobProcess.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="FortTunnel.Launcher.Tests" />
   </ItemGroup>
 

@@ -6,8 +6,8 @@ using System.IO;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using FortTunnel.Guard.Native;
 using FortTunnel.Guard.Service;
+using FortTunnel.Native;
 using Serilog;
 
 namespace FortTunnel.Guard;
@@ -16,13 +16,13 @@ internal sealed class CoreSupervisor : ICoreSupervisor
 {
     private sealed class CoreProcess : IDisposable
     {
-        public CoreProcess(Process process, Task[] pumps)
+        public CoreProcess(JobProcess process, Task[] pumps)
         {
             Process = process;
             Pumps = pumps;
         }
 
-        public Process Process { get; }
+        public JobProcess Process { get; }
 
         public Task[] Pumps { get; }
 
@@ -120,19 +120,11 @@ internal sealed class CoreSupervisor : ICoreSupervisor
         ProcessStartInfo startInfo = _startInfoFactory is null
             ? CreateStartInfo()
             : _startInfoFactory();
-        Process process = new()
-        {
-            StartInfo = startInfo,
-        };
+        JobProcess? process = null;
 
         try
         {
-            if (!process.Start())
-            {
-                throw new InvalidOperationException("failed to start fort-tunnel core");
-            }
-
-            _job.Assign(process);
+            process = JobProcess.Start(startInfo, _job);
 
             try
             {
@@ -151,17 +143,20 @@ internal sealed class CoreSupervisor : ICoreSupervisor
         }
         catch
         {
-            try
+            if (process is not null)
             {
-                if (!SafeHasExited(process))
+                try
                 {
-                    process.Kill(entireProcessTree: true);
+                    if (!SafeHasExited(process))
+                    {
+                        process.KillTree();
+                    }
                 }
+                catch (Exception)
+                {
+                }
+                process.Dispose();
             }
-            catch (Exception)
-            {
-            }
-            process.Dispose();
             throw;
         }
     }
@@ -418,7 +413,7 @@ internal sealed class CoreSupervisor : ICoreSupervisor
             {
                 if (!SafeHasExited(current.Process))
                 {
-                    current.Process.Kill(entireProcessTree: true);
+                    current.Process.KillTree();
                 }
             }
             catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
@@ -477,7 +472,7 @@ internal sealed class CoreSupervisor : ICoreSupervisor
         }
     }
 
-    private static int SafeGetExitCode(Process process)
+    private static int SafeGetExitCode(JobProcess process)
     {
         try
         {
@@ -489,11 +484,11 @@ internal sealed class CoreSupervisor : ICoreSupervisor
         }
     }
 
-    private static DateTime? SafeGetExitTimeUtc(Process process)
+    private static DateTime? SafeGetExitTimeUtc(JobProcess process)
     {
         try
         {
-            return process.ExitTime.ToUniversalTime();
+            return process.ExitTimeUtc;
         }
         catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
         {
@@ -501,7 +496,7 @@ internal sealed class CoreSupervisor : ICoreSupervisor
         }
     }
 
-    private static bool SafeHasExited(Process process)
+    private static bool SafeHasExited(JobProcess process)
     {
         try
         {
